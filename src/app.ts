@@ -384,6 +384,30 @@ app.get('/api/User/permissions', async (req: Request, res: Response, next: NextF
 
 // --- Public Routes ---
 
+const roundCoordinate = (value: number) => Math.round(value * 1e6) / 1e6;
+
+/**
+ * The geometry of a public share: its routes as lines, so planet-search draws them on its routes layer
+ * and puts the trail head on the first coordinate, or a point at its start when it has no route geometry.
+ */
+function getShareGeometry(shareUrl: ShareUrl) {
+    const lines = (shareUrl.dataContainer?.routes || [])
+        .map(route => (route.segments || [])
+            .flatMap(segment => segment.latlngs || [])
+            .map(latlng => [roundCoordinate(latlng.lng), roundCoordinate(latlng.lat)])
+            // Consecutive segments share the point they meet at
+            .filter((coordinate, index, line) => index === 0 ||
+                coordinate[0] !== line[index - 1][0] || coordinate[1] !== line[index - 1][1]))
+        .filter(line => line.length >= 2);
+    if (lines.length === 1) {
+        return { type: "LineString", coordinates: lines[0] };
+    }
+    if (lines.length > 1) {
+        return { type: "MultiLineString", coordinates: lines };
+    }
+    return { type: "Point", coordinates: [shareUrl.start?.lng, shareUrl.start?.lat] };
+}
+
 app.get('/api/PublicRoutes', async (req: Request, res: Response, next: NextFunction) => {
     try {
         const urls = await elasticGateway.getPublicUrls();
@@ -403,11 +427,9 @@ app.get('/api/PublicRoutes', async (req: Request, res: Response, next: NextFunct
 
             return {
                 type: "Feature",
-                geometry: {
-                    type: "Point",
-                    coordinates: [url.start?.lng, url.start?.lat]
-                },
+                geometry: getShareGeometry(url),
                 properties: {
+                    colour: url.dataContainer?.routes?.find(route => route.color)?.color,
                     poiCategory: poiCategory,
                     poiSource: "Users",
                     poiIcon: poiIcon,

@@ -106,7 +106,17 @@ export async function getPublicUrls(): Promise<ShareUrl[]> {
             }
         },
         _source: {
-            excludes: ['dataContainer', 'base64Preview']
+            // Only the routes' geometry and color are needed out of the data container,
+            // the rest (markers, layers, elevation and time) is heavy and not used.
+            excludes: [
+                'base64Preview',
+                'dataContainer.baseLayer',
+                'dataContainer.overlays',
+                'dataContainer.routes.markers',
+                'dataContainer.routes.segments.routePoint',
+                'dataContainer.routes.segments.latlngs.alt',
+                'dataContainer.routes.segments.latlngs.timestamp'
+            ]
         }
     });
     return result.hits.hits.map(h => h._source!);
